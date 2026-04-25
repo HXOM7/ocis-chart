@@ -27,4 +27,3 @@ annotations:
   artifacthub.io/changes: |
     - kind: added
       description: "Initial community release"
-icon: https://raw.githubusercontent.com/owncloud/owncloud.github.io/main/static/favicon.png
