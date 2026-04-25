@@ -2,7 +2,7 @@ apiVersion: v1
 entries:
   ocis:
   - annotations:
-      artifacthub.io/changes: |
+      artifacthub.io/changes: |-
         - kind: added
           description: "Initial community release"
       artifacthub.io/license: Apache-2.0
@@ -11,12 +11,11 @@ entries:
           url: https://github.com/HXOM7
     apiVersion: v2
     appVersion: 8.0.1
-    created: "2026-04-25T12:15:34.421006478Z"
+    created: "2026-04-25T20:16:08.12958563Z"
     description: A Helm chart for oCIS (ownCloud Infinite Scale) — Community singleBin
       Edition
-    digest: 1ce333542ebb4346a520b6ad9177fd837773bb45802690cc311e98d83636f1c9
+    digest: fb6df786aa17bbe9cd16a19b5b8e6e742435184d3584607d1fc14bee5375d907
     home: https://owncloud.dev
-    icon: https://raw.githubusercontent.com/owncloud/owncloud.github.io/main/static/favicon.png
     keywords:
     - ocis
     - owncloud
@@ -31,8 +30,9 @@ entries:
     name: ocis
     sources:
     - https://github.com/owncloud/ocis
+    - https://github.com/HXOM7/ocis-chart
     type: application
     urls:
     - https://HXOM7.github.io/ocis-chart/ocis-0.1.0.tgz
     version: 0.1.0
-generated: "2026-04-25T12:15:34.419924748Z"
+generated: "2026-04-25T20:16:08.12844474Z"
