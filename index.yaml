@@ -11,10 +11,10 @@ entries:
           url: https://github.com/HXOM7
     apiVersion: v2
     appVersion: 8.0.1
-    created: "2026-04-25T12:07:03.728697764Z"
+    created: "2026-04-25T12:13:16.836233991Z"
     description: A Helm chart for oCIS (ownCloud Infinite Scale) — Community singleBin
       Edition
-    digest: 218e184b6a2464b5f72ebf0ff43fe72cd97ab64ee4dc666cf2cb04111250ef34
+    digest: 3e2b7fcf48ac0187c186a1f3bcdc6bff4edd1bf858bcc370589a6a784ab6e3e9
     home: https://owncloud.dev
     icon: https://raw.githubusercontent.com/owncloud/owncloud.github.io/main/static/favicon.png
     keywords:
@@ -35,4 +35,4 @@ entries:
     urls:
     - https://HXOM7.github.io/ocis-chart/ocis-0.1.0.tgz
     version: 0.1.0
-generated: "2026-04-25T12:07:03.727642208Z"
+generated: "2026-04-25T12:13:16.835183919Z"
