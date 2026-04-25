@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - Chart.yaml
+      - values.yaml
+      - templates/**
+  workflow_dispatch:  # allows manual trigger from GitHub UI
+
+permissions:
+  contents: write  # GitHub Releases + gh-pages push
+  packages: write  # ghcr.io OCI push
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # ── Read version ──────────────────────────────────────────────────────────
+      - name: Read chart version
+        id: meta
+        run: |
+          VERSION=$(grep '^version:' Chart.yaml | awk '{print $2}')
+          APP_VERSION=$(grep '^appVersion:' Chart.yaml | awk '{print $2}' | tr -d '"')
+          echo "version=$VERSION"       >> $GITHUB_OUTPUT
+          echo "app_version=$APP_VERSION" >> $GITHUB_OUTPUT
+          echo "tag=v$VERSION"         >> $GITHUB_OUTPUT
+
+      # ── Abort if tag already exists (no version bump) ─────────────────────
+      - name: Check for existing tag
+        id: tag_check
+        run: |
+          if git rev-parse "${{ steps.meta.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+
+      # All subsequent steps are skipped when the tag already exists.
+
+      # ── Install Helm ─────────────────────────────────────────────────────────
+      - uses: azure/setup-helm@v4
+        if: steps.tag_check.outputs.exists == 'false'
+
+      # ── Lint before packaging ─────────────────────────────────────────────
+      - name: Lint
+        if: steps.tag_check.outputs.exists == 'false'
+        run: helm lint . --values ci/test-values.yaml
+
+      # ── Package ───────────────────────────────────────────────────────────
+      - name: Package chart
+        if: steps.tag_check.outputs.exists == 'false'
+        run: helm package . --destination .packages
+
+      # ── GitHub Release (hosts the .tgz) ──────────────────────────────────
+      - name: Create GitHub Release
+        if: steps.tag_check.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "ocis chart ${{ steps.meta.outputs.version }} (oCIS ${{ steps.meta.outputs.app_version }})"
+          body: |
+            ## Installation
+
+            ```bash
+            helm repo add ocis-community https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+            helm repo update
+            helm install ocis ocis-community/ocis
+            ```
+
+            Or via OCI:
+            ```bash
+            helm install ocis oci://ghcr.io/${{ github.repository_owner }}/ocis --version ${{ steps.meta.outputs.version }}
+            ```
+          files: .packages/*.tgz
+
+      # ── Update Helm repo index on gh-pages ───────────────────────────────
+      - name: Update gh-pages index
+        if: steps.tag_check.outputs.exists == 'false'
+        run: |
+          PAGES_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+
+          # Try to pull the existing index.yaml from GitHub Pages (may not exist on first run).
+          curl -fsSL "$PAGES_URL/index.yaml" -o existing-index.yaml 2>/dev/null || true
+
+          mkdir -p gh-pages-out
+          if [ -f existing-index.yaml ]; then
+            helm repo index .packages --url "$PAGES_URL" --merge existing-index.yaml
+          else
+            helm repo index .packages --url "$PAGES_URL"
+          fi
+
+          cp .packages/index.yaml gh-pages-out/
+          cp .packages/*.tgz      gh-pages-out/
+
+      - name: Deploy to GitHub Pages
+        if: steps.tag_check.outputs.exists == 'false'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: gh-pages-out
+          keep_files: true  # preserve previous chart tarballs
+
+      # ── OCI push to ghcr.io (helm pull oci://ghcr.io/…) ─────────────────
+      - name: Push OCI to ghcr.io
+        if: steps.tag_check.outputs.exists == 'false'
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "${{ secrets.GITHUB_TOKEN }}" | \
+            helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm push .packages/*.tgz "oci://ghcr.io/${OWNER}"

@@ -1,0 +1,421 @@
+# ------------------------------------------------------------------------------
+# replicaCount — MUST remain 1.
+# oCIS runs as a single process with BoltDB embedded. It does not support
+# horizontal scaling, and the PVC is ReadWriteOnce. Do not change this value.
+# ------------------------------------------------------------------------------
+replicaCount: 1
+
+# ------------------------------------------------------------------------------
+# image — Docker image for oCIS.
+# The official image is owncloud/ocis, published on Docker Hub.
+# The tag defaults to Chart.appVersion if left empty.
+# ------------------------------------------------------------------------------
+image:
+  repository: owncloud/ocis
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# ------------------------------------------------------------------------------
+# imagePullSecrets — Kubernetes secrets used to pull private images.
+# Example:
+#   imagePullSecrets:
+#     - name: my-registry-secret
+# ------------------------------------------------------------------------------
+imagePullSecrets: []
+
+# ------------------------------------------------------------------------------
+# nameOverride / fullnameOverride — Override the chart/release naming logic.
+# nameOverride replaces the chart name portion; fullnameOverride replaces
+# the entire computed name (release + chart).
+# ------------------------------------------------------------------------------
+nameOverride: ""
+fullnameOverride: ""
+
+# ------------------------------------------------------------------------------
+# ocis — Core oCIS application settings.
+# ------------------------------------------------------------------------------
+ocis:
+  # External URL that clients (browser, desktop, mobile) use to reach oCIS.
+  # Must start with https:// — oCIS will refuse to start otherwise.
+  url: "https://ocis.example.com"
+
+  # Log verbosity. Valid values: error, warn, info, debug.
+  logLevel: "info"
+
+  # Accept self-signed / internal TLS certificates when oCIS talks to its
+  # own internal services. Keep true unless you manage your own PKI.
+  insecure: true
+
+  # Initial password for the built-in "admin" user.
+  # If set, a Kubernetes Secret named <fullname>-admin is created automatically.
+  # Leave empty if you are providing an existingSecret instead.
+  # NEVER commit a real password to version control — use --set or a secrets manager.
+  adminPassword: ""
+
+  # Name of an existing Kubernetes Secret that contains the admin password.
+  # The secret must have a key named "admin-password".
+  # When set, adminPassword is ignored and no new Secret is created.
+  existingSecret: ""
+
+  # Create demo users (einstein, marie, richard) on first boot.
+  # Useful for local/dev environments; disable in production.
+  demoUsers: false
+
+  # Directory where oCIS stores its generated configuration (ocis.yaml, PKI certs…).
+  # This value is mounted inside the single PVC — do not change it.
+  configDir: "/var/lib/ocis/config"
+
+# ------------------------------------------------------------------------------
+# proxy — Settings for the oCIS reverse-proxy service (the main entry point).
+# ------------------------------------------------------------------------------
+proxy:
+  # Let Kubernetes Ingress handle TLS termination instead of oCIS itself.
+  # Keep false unless you are doing TLS passthrough at the Ingress level.
+  tls: false
+
+  # Address:port on which the HTTP proxy listens inside the container.
+  httpAddr: "0.0.0.0:9200"
+
+  # Address:port for the debug/metrics/health endpoint.
+  debugAddr: "0.0.0.0:9205"
+
+# ------------------------------------------------------------------------------
+# service — Kubernetes Service in front of the oCIS Pod.
+# ------------------------------------------------------------------------------
+service:
+  # ClusterIP is recommended. Use LoadBalancer or NodePort only without Ingress.
+  type: ClusterIP
+  # External port exposed by the Service for the main HTTP port (9200).
+  port: 9200
+
+# ------------------------------------------------------------------------------
+# ingress — Kubernetes Ingress resource (optional).
+# Disable if you handle ingress externally or use port-forward for local dev.
+# ------------------------------------------------------------------------------
+ingress:
+  enabled: false
+
+  # ingressClassName sets spec.ingressClassName (Kubernetes >= 1.18).
+  # Example: "nginx" or "traefik"
+  className: ""
+
+  # Ingress-controller specific annotations.
+  # Example for cert-manager + nginx:
+  #   annotations:
+  #     cert-manager.io/cluster-issuer: letsencrypt-prod
+  #     nginx.ingress.kubernetes.io/proxy-body-size: "0"
+  annotations: {}
+
+  # List of virtual hosts routed to oCIS.
+  hosts:
+    - host: ocis.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+  # TLS configuration. Each entry maps a secret to one or more hosts.
+  # Example:
+  #   tls:
+  #     - secretName: ocis-tls
+  #       hosts:
+  #         - ocis.example.com
+  tls: []
+
+# ------------------------------------------------------------------------------
+# persistence — Persistent storage for oCIS data and configuration.
+# All oCIS data (user files, database, config) lives under /var/lib/ocis.
+# Disable only for ephemeral dev/test environments (data is lost on restart).
+# ------------------------------------------------------------------------------
+persistence:
+  enabled: true
+
+  # StorageClass to use for dynamic provisioning.
+  # Leave empty to use the cluster default.
+  # Set to "-" to use a statically provisioned PV (disables dynamic provisioning).
+  storageClass: ""
+
+  # ReadWriteOnce is mandatory — oCIS single-process mode does not support RWX.
+  accessModes:
+    - ReadWriteOnce
+
+  # Storage capacity. Adjust based on expected data volume.
+  size: 10Gi
+
+  # Name of an existing PVC to use instead of creating a new one.
+  # When set, the chart does not create a PVC; storageClass, accessModes and
+  # size are ignored.
+  existingClaim: ""
+
+# ------------------------------------------------------------------------------
+# metrics — Prometheus metrics exposure via the debug port (9205).
+#
+# The /metrics endpoint is protected by token middleware (PROXY_DEBUG_TOKEN).
+# When PROXY_DEBUG_TOKEN is unset (the default in this chart), the endpoint is
+# reachable without authentication. If you set PROXY_DEBUG_TOKEN via extraEnv
+# for security, you must also configure the ServiceMonitor to send that token
+# as a bearer header — see serviceMonitor.bearerTokenSecret upstream.
+# ------------------------------------------------------------------------------
+metrics:
+  # Expose the metrics port on the Service (adds a second port named "metrics").
+  enabled: false
+
+  serviceMonitor:
+    # Create a Prometheus Operator ServiceMonitor resource.
+    # Requires metrics.enabled: true and the Prometheus Operator CRDs to be installed.
+    enabled: false
+
+    # Namespace in which the ServiceMonitor is created.
+    # Defaults to the release namespace if left empty.
+    namespace: ""
+
+    # Prometheus scrape interval.
+    interval: "30s"
+
+    # Prometheus scrape timeout. Must be less than or equal to interval.
+    scrapeTimeout: "10s"
+
+    # Additional labels added to the ServiceMonitor metadata.
+    # Prometheus needs to select this ServiceMonitor via its label selectors.
+    # Example: { release: kube-prometheus-stack }
+    labels: {}
+
+# ------------------------------------------------------------------------------
+# serviceAccount — Kubernetes ServiceAccount for the oCIS Pod.
+# oCIS does not require any special RBAC; the default SA is fine for most cases.
+# ------------------------------------------------------------------------------
+serviceAccount:
+  create: true
+  # Annotations to add to the ServiceAccount (e.g. for IRSA / Workload Identity).
+  annotations: {}
+  # Override the ServiceAccount name. Defaults to the chart fullname.
+  name: ""
+
+# ------------------------------------------------------------------------------
+# podAnnotations — Annotations added to the oCIS Pod.
+# Useful for Prometheus scraping, Vault agent injection, Linkerd, etc.
+# ------------------------------------------------------------------------------
+podAnnotations: {}
+
+# ------------------------------------------------------------------------------
+# podLabels — Extra labels added to the oCIS Pod.
+# ------------------------------------------------------------------------------
+podLabels: {}
+
+# ------------------------------------------------------------------------------
+# podSecurityContext — Security context applied to the Pod (all containers).
+# Runs oCIS as a non-root user/group 1000 and sets the volume fsGroup.
+# ------------------------------------------------------------------------------
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+
+# ------------------------------------------------------------------------------
+# securityContext — Security context applied to the main oCIS container.
+# readOnlyRootFilesystem must remain false: oCIS writes temp files to /tmp.
+# ------------------------------------------------------------------------------
+securityContext:
+  runAsNonRoot: true
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+# ------------------------------------------------------------------------------
+# resources — CPU/memory requests and limits for the oCIS container.
+# No defaults are set to avoid over-constraining diverse environments.
+# Uncomment and tune for production workloads.
+# ------------------------------------------------------------------------------
+resources: {}
+  # requests:
+  #   cpu: 250m
+  #   memory: 512Mi
+  # limits:
+  #   cpu: 2000m
+  #   memory: 2Gi
+
+# ------------------------------------------------------------------------------
+# livenessProbe — Restarts the container if oCIS is no longer alive.
+# Targets /healthz on the debug port (9205).
+# ------------------------------------------------------------------------------
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: 9205
+  initialDelaySeconds: 30
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+# ------------------------------------------------------------------------------
+# readinessProbe — Removes the Pod from Service endpoints until oCIS is ready.
+# Targets /readyz on the debug port (9205).
+# ------------------------------------------------------------------------------
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: 9205
+  initialDelaySeconds: 15
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+# ------------------------------------------------------------------------------
+# nodeSelector — Constrain the Pod to specific nodes by label.
+# Example: { kubernetes.io/arch: amd64 }
+# ------------------------------------------------------------------------------
+nodeSelector: {}
+
+# ------------------------------------------------------------------------------
+# tolerations — Allow the Pod to be scheduled onto tainted nodes.
+# Example:
+#   tolerations:
+#     - key: "node-role.kubernetes.io/master"
+#       operator: "Exists"
+#       effect: "NoSchedule"
+# ------------------------------------------------------------------------------
+tolerations: []
+
+# ------------------------------------------------------------------------------
+# affinity — Advanced scheduling rules (node/pod affinity and anti-affinity).
+# ------------------------------------------------------------------------------
+affinity: {}
+
+# ------------------------------------------------------------------------------
+# extraEnv — Inject arbitrary environment variables into the oCIS container.
+#
+# This is the main extensibility point for oCIS configuration.
+# Uncomment the blocks you need. Each variable maps to a Kubernetes env entry.
+#
+# --- Stockage S3 (S3NG driver) ---
+# Switch oCIS user-file storage from the local POSIX driver to an S3-compatible
+# object store. All user files are stored in the specified bucket.
+#
+# extraEnv:
+#   - name: STORAGE_USERS_DRIVER
+#     value: "s3ng"
+#   - name: STORAGE_USERS_S3NG_ENDPOINT
+#     value: "https://s3.example.com"
+#   - name: STORAGE_USERS_S3NG_REGION
+#     value: "us-east-1"
+#   - name: STORAGE_USERS_S3NG_BUCKET
+#     value: "ocis-bucket"
+#   - name: STORAGE_USERS_S3NG_ACCESS_KEY
+#     value: "your-access-key"
+#   - name: STORAGE_USERS_S3NG_SECRET_KEY
+#     value: "your-secret-key"
+#
+# --- LDAP externe ---
+# Connect oCIS to an external LDAP/AD directory for user and group management.
+# oCIS built-in IDM is disabled when an external LDAP is configured.
+#
+#   - name: OCIS_LDAP_URI
+#     value: "ldaps://ldap.example.com:636"
+#   - name: OCIS_LDAP_BIND_DN
+#     value: "cn=admin,dc=example,dc=com"
+#   - name: OCIS_LDAP_BIND_PASSWORD
+#     value: "your-ldap-password"
+#   - name: OCIS_LDAP_USER_BASE_DN
+#     value: "ou=users,dc=example,dc=com"
+#   - name: OCIS_LDAP_GROUP_BASE_DN
+#     value: "ou=groups,dc=example,dc=com"
+#
+# --- SMTP (Notifications email) ---
+# Configure outbound email for share notifications, password resets, etc.
+#
+#   - name: NOTIFICATIONS_SMTP_HOST
+#     value: "smtp.example.com"
+#   - name: NOTIFICATIONS_SMTP_PORT
+#     value: "587"
+#   - name: NOTIFICATIONS_SMTP_SENDER
+#     value: "oCIS <noreply@example.com>"
+#   - name: NOTIFICATIONS_SMTP_USERNAME
+#     value: "your-smtp-user"
+#   - name: NOTIFICATIONS_SMTP_PASSWORD
+#     value: "your-smtp-password"
+#   - name: NOTIFICATIONS_SMTP_AUTHENTICATION
+#     value: "login"
+#   - name: NOTIFICATIONS_SMTP_SECURITY
+#     value: "starttls"
+#
+# --- OIDC / IDP externe ---
+# Delegate authentication to an external OpenID Connect provider (Keycloak,
+# Dex, Authentik, etc.) instead of the built-in IDM.
+#
+#   - name: PROXY_OIDC_ISSUER
+#     value: "https://idp.example.com/realms/ocis"
+#   - name: PROXY_OIDC_REWRITE_WELLKNOWN
+#     value: "true"
+#   - name: WEB_OIDC_AUTHORITY
+#     value: "https://idp.example.com/realms/ocis"
+#   - name: PROXY_USER_OIDC_CLAIM
+#     value: "preferred_username"
+#   - name: PROXY_USER_CS3_CLAIM
+#     value: "username"
+#   - name: PROXY_AUTOPROVISION_ACCOUNTS
+#     value: "true"
+#
+# --- Collaboration (WOPI — OnlyOffice / Collabora) ---
+# Enable real-time collaborative document editing via WOPI protocol.
+# Requires a running OnlyOffice or Collabora instance.
+#
+#   - name: OCIS_ADD_RUN_SERVICES
+#     value: "collaboration"
+#   - name: COLLABORATION_APP_NAME
+#     value: "Collabora"
+#   - name: COLLABORATION_APP_ADDR
+#     value: "https://collabora.example.com"
+#   - name: COLLABORATION_APP_ICON
+#     value: "https://collabora.example.com/favicon.ico"
+#   - name: COLLABORATION_APP_INSECURE
+#     value: "false"
+#   - name: COLLABORATION_WOPI_SRC
+#     value: "https://wopi.example.com"
+#
+# --- Cache et Events (Redis / NATS externes) ---
+# Scale cache and event bus to external Redis Sentinel or NATS clusters.
+# Useful when running multiple oCIS instances (not the default KISS setup).
+#
+#   - name: OCIS_CACHE_STORE
+#     value: "redis-sentinel"
+#   - name: OCIS_CACHE_STORE_NODES
+#     value: "redis-sentinel:26379/mymaster"
+#   - name: OCIS_EVENTS_ENDPOINT
+#     value: "nats:9233"
+#   - name: OCIS_EVENTS_CLUSTER
+#     value: "ocis-cluster"
+#
+# --- Divers ---
+# Miscellaneous oCIS tuning options.
+#
+#   - name: OCIS_DEFAULT_LANGUAGE
+#     value: "fr"
+#   - name: PROXY_FORCE_STRICT_TRANSPORT_SECURITY
+#     value: "true"
+#   - name: OCIS_SHARING_PUBLIC_SHARE_MUST_HAVE_PASSWORD
+#     value: "true"
+#
+# ------------------------------------------------------------------------------
+extraEnv: []
+
+# ------------------------------------------------------------------------------
+# extraVolumes — Additional volumes to attach to the oCIS Pod.
+# Example: mount a ConfigMap or an additional Secret.
+# extraVolumes:
+#   - name: my-config
+#     configMap:
+#       name: my-configmap
+# ------------------------------------------------------------------------------
+extraVolumes: []
+
+# ------------------------------------------------------------------------------
+# extraVolumeMounts — Additional volume mounts for the oCIS container.
+# Must match entries in extraVolumes.
+# extraVolumeMounts:
+#   - name: my-config
+#     mountPath: /etc/ocis/custom.yaml
+#     subPath: custom.yaml
+#     readOnly: true
+# ------------------------------------------------------------------------------
+extraVolumeMounts: []

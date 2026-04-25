@@ -1,0 +1,28 @@
+name: Lint
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - Chart.yaml
+      - values.yaml
+      - templates/**
+      - ci/**
+      - .github/workflows/**
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Lint — default values
+        run: helm lint .
+
+      - name: Lint — CI values
+        run: helm lint . --values ci/test-values.yaml
+
+      - name: Template render
+        run: helm template test-release . --values ci/test-values.yaml > /dev/null

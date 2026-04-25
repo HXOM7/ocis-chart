@@ -1,0 +1,45 @@
+Thank you for installing {{ .Chart.Name }} (release: {{ .Release.Name }})!
+
+oCIS {{ .Chart.AppVersion }} is deploying in namespace {{ .Release.Namespace }}.
+
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+Access oCIS at: https://{{ .host }}
+{{- end }}
+{{- else }}
+To access oCIS locally, run the following port-forward command:
+
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "ocis.fullname" . }} 9200:{{ .Values.service.port }}
+
+Then open your browser at: https://localhost:9200
+
+NOTE: oCIS uses a self-signed certificate by default. Your browser will warn
+about the certificate — this is expected for local/dev environments.
+{{- end }}
+
+--- Admin credentials ---
+{{- if .Values.ocis.existingSecret }}
+The admin password is stored in the existing Secret: {{ .Values.ocis.existingSecret }}
+
+  kubectl get secret -n {{ .Release.Namespace }} {{ .Values.ocis.existingSecret }} \
+    -o jsonpath='{.data.admin-password}' | base64 -d
+{{- else if .Values.ocis.adminPassword }}
+The admin password is stored in the Secret: {{ include "ocis.fullname" . }}-admin
+
+  kubectl get secret -n {{ .Release.Namespace }} {{ include "ocis.fullname" . }}-admin \
+    -o jsonpath='{.data.admin-password}' | base64 -d
+{{- else }}
+No adminPassword was set. oCIS will use the password generated during ocis init.
+Retrieve it from the PVC-mounted config file after the first boot:
+
+  kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "ocis.fullname" . }} \
+    -- cat /var/lib/ocis/config/ocis.yaml | grep -A1 "admin"
+{{- end }}
+
+NOTE: the chart injects IDM_ADMIN_PASSWORD at runtime, which forces the admin
+password to the value in the Secret on every pod start. This overrides any
+password previously written to ocis.yaml by `ocis init`.
+
+--- Documentation ---
+oCIS documentation: https://doc.owncloud.com/ocis/
+oCIS configuration reference: https://doc.owncloud.com/ocis/next/deployment/

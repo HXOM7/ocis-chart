@@ -1,0 +1,30 @@
+# Minimal values used by CI to lint and template the chart without a live cluster.
+# Run: helm lint . --values ci/test-values.yaml
+#      helm template test-release . --values ci/test-values.yaml
+
+persistence:
+  enabled: false
+
+ocis:
+  url: "https://ocis.ci.test"
+  demoUsers: false
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+  hosts:
+    - host: ocis.ci.test
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: ocis-ci-tls
+      hosts:
+        - ocis.ci.test
+
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: false
